@@ -156,3 +156,65 @@ test('contemRotulo acha a palavra no meio, mas nao dentro de outra palavra', () 
   assert.equal(PPX.contemRotulo('gradeLendaria', 'Nv 9 · Prelendario · IV 100'), false);
   assert.equal(PPX.contemRotulo('gradeLendaria', ''), false);
 });
+
+// O menu novo do jogo (medido em 16/12/2026): os botoes de Inventario, Mapa e Cerulean sairam da
+// barra lateral com `title` e foram para grupos de um `nav.game-dock`. O grupo diz que acoes guarda
+// no `data-dock-actions`; aberto, cada acao e' um botao `data-guide="dock-<acao>"` sem `title`.
+function menuNovo({ aberto = false } = {}) {
+  const cliques = [];
+  const item = (acao) => ({ acao, title: '', textContent: acao, click: () => cliques.push(acao) });
+  const estado = { aberto };
+  const grupo = {
+    title: 'Mundo',
+    textContent: 'Mundo',
+    getAttribute: (a) =>
+      a === 'data-dock-actions' ? 'home map inventory' : a === 'aria-expanded' ? String(estado.aberto) : null,
+    click() {
+      cliques.push('grupo');
+      estado.aberto = true;
+    },
+  };
+  const itens = { inventory: item('inventory'), map: item('map'), home: item('home') };
+  const doc = {
+    querySelectorAll: (sel) => (sel === 'button' ? [grupo] : sel.includes('dock-btn') ? [grupo] : []),
+    querySelector: (sel) => {
+      const m = /dock-(\w+)/.exec(sel);
+      return estado.aberto && m ? itens[m[1]] || null : null;
+    },
+  };
+  return { doc, cliques };
+}
+
+test('menu novo: com o grupo aberto, devolve o proprio item', () => {
+  const { doc, cliques } = menuNovo({ aberto: true });
+  const r = casadoresDeRotulo(doc);
+  r.botaoPorRotulo('inventario').click();
+  assert.deepEqual(cliques, ['inventory']);
+});
+
+test('menu novo: com o grupo fechado, o clique abre o grupo e depois clica no item', async () => {
+  for (const [nome, acao] of [['inventario', 'inventory'], ['mapa', 'map'], ['cidade', 'home']]) {
+    const { doc, cliques } = menuNovo();
+    const r = casadoresDeRotulo(doc);
+    const bt = r.botaoPorRotulo(nome);
+    assert.ok(bt, `${nome} nao achou o grupo`);
+    bt.click();
+    await new Promise((ok) => setTimeout(ok, 120));
+    assert.deepEqual(cliques, ['grupo', acao], nome);
+  }
+});
+
+test('menu novo: rotulo que nao esta no menu, e procura por texto, nao caem nele', () => {
+  const { doc } = menuNovo();
+  const r = casadoresDeRotulo(doc);
+  assert.equal(r.botaoPorRotulo('deposito'), null);
+  assert.equal(r.botaoPorRotulo('inventario', { texto: true }), null);
+  assert.equal(r.botaoPorRotulo('mapa', { comeca: true }), null);
+});
+
+test('menu novo: o botao antigo com title ainda vence', () => {
+  const antigo = { title: 'Inventário', textContent: '', click() {} };
+  const { doc } = menuNovo();
+  const r = casadoresDeRotulo({ ...doc, querySelectorAll: (sel) => (sel === 'button' ? [antigo] : doc.querySelectorAll(sel)) });
+  assert.equal(r.botaoPorRotulo('inventario'), antigo);
+});

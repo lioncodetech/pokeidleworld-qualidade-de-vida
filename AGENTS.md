@@ -90,6 +90,28 @@ A regra agora:
   traduz é o verbo em volta: o marcador do mapa é `Viajar para X` / `Travel to X`, e por isso se
   confere o verbo pelo rótulo e o destino pelo nome.
 
+## A barra de menus do topo: Inventário, Mapa e Cerulean não têm mais `title`
+
+**Medido no código do jogo em 16/12/2026.** O jogo trocou a fileira de ícones com `title`
+("Inventário", "Mapa", "Voltar para Cerulean") por um `nav.game-dock` com grupos — Pokémon, Mundo,
+Desafios, Social, Menu. Cada grupo é um `button.dock-btn` que diz no `data-dock-actions` que ações
+guarda (`home map inventory …`); clicado, abre a lista, e cada ação é um botão
+`data-guide="dock-<ação>"`, **sem `title`**. A procura pelo `title` deixou de achar o Inventário, e a
+Loja do Mark respondia "Nao achei o inventário."
+
+O `botaoPorRotulo` do núcleo cai para o menu quando o `title` não acha nada: `DO_MENU` liga o rótulo
+à ação (`inventario → inventory`, `mapa → map`, `cidade → home`). Com a lista fechada ele devolve um
+botão que abre o grupo e clica no item — as ferramentas só fazem `.click()` e depois esperam a
+janela abrir, por isso nenhuma precisou mudar. `data-guide` e `data-dock-actions` são chaves
+internas do jogo, não texto traduzido: valem em qualquer língua.
+
+Para conferir se o jogo mudou de novo, o código da tela de jogo é o de `/play`, não o da página
+inicial: as classes do jogo (`cap-row`, `inv-window`, `mks-window` …) só aparecem lá.
+
+**O login agora vive no `sessionStorage`** (`pokeweb:tokens`, medido no mesmo dia): F5 mantém a
+sessão, mas reiniciar o app — ou o LMI cair e voltar — pede login de novo. Com a conta deslogada
+nenhuma ferramenta tem onde agir.
+
 ## A memória da página, e por que há um F5 programado
 
 Medido no servidor ARM em 22/10/2026, quatro janelas do jogo abertas há três horas: a fatia do

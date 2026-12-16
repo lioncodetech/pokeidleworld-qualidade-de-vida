@@ -232,8 +232,55 @@
     return (
       [...onde.querySelectorAll('button')].find((b) =>
         casa(nome, texto ? b.textContent : b.title),
-      ) || null
+      ) ||
+      (!texto && !comeca && DO_MENU[nome] ? botaoDoMenu(DO_MENU[nome], onde) : null)
     );
+  }
+
+  /**
+   * Os botoes que sairam da barra lateral e foram para a barra de menus do topo do jogo.
+   *
+   * **MEDIDO NO JOGO EM 16/12/2026.** O jogo trocou a fileira de icones com `title` ("Inventário",
+   * "Mapa", "Voltar para Cerulean") por um `nav.game-dock` com grupos — Pokémon, Mundo, Desafios,
+   * Social, Menu. Cada grupo e' um `button.dock-btn` que diz no `data-dock-actions` que acoes
+   * guarda ("… map inventory …"); clicado, abre a lista, e cada acao e' um botao
+   * `data-guide="dock-<acao>"` SEM `title`. A procura pelo `title` deixou de achar o Inventario,
+   * e a Loja do Mark respondia "Nao achei o inventário."
+   *
+   * O `data-guide` e o `data-dock-actions` sao chaves internas do jogo (as do tutorial dele), nao
+   * texto traduzido: valem com o jogo em qualquer lingua.
+   */
+  const DO_MENU = { inventario: 'inventory', mapa: 'map', cidade: 'home' };
+
+  /**
+   * O botao desta acao no menu novo — ou um que abre o grupo e clica nela, quando a lista esta'
+   * fechada. As ferramentas so' fazem `.click()` no que recebem e depois esperam a janela abrir,
+   * por isso abrir o grupo e esperar o item cabe dentro desse clique.
+   */
+  function botaoDoMenu(acao, onde = document) {
+    const item = () => onde.querySelector?.(`[data-guide="dock-${acao}"]`) || null;
+    const ja = item();
+    if (ja) return ja;
+    const grupo = [...(onde.querySelectorAll?.('.dock-btn[data-dock-actions]') || [])].find((b) =>
+      String(b.getAttribute('data-dock-actions') || '').split(/\s+/).includes(acao),
+    );
+    if (!grupo) return null;
+    return {
+      title: grupo.title || '',
+      textContent: grupo.textContent || '',
+      click() {
+        if (grupo.getAttribute('aria-expanded') !== 'true') grupo.click();
+        // A lista aparece no render seguinte do jogo. Espera por ela, com teto: um clique que
+        // nao achou o item nao clica noutra coisa.
+        let tentativas = 0;
+        const tentar = () => {
+          const el = item();
+          if (el) return el.click();
+          if (++tentativas < 20) setTimeout(tentar, 50);
+        };
+        tentar();
+      },
+    };
   }
 
   /** Os pares do armazenamento, tolerando um `localStorage` que nao deixe enumerar. */

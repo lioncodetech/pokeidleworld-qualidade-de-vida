@@ -100,6 +100,16 @@ painel em que você estava mexendo ficava atrás de outro e não havia o que faz
 de cima. Agora, tocar num painel (clique ou teclado) e abri-lo pelo atalho põem-no acima dos
 outros. O menu (Alt+Q) continua acima de todos: é o controle, e tem de dar para clicar sempre.
 
+## O menu novo do jogo (16/12/2026)
+
+O jogo tirou o Inventário, o Mapa e o "Voltar para Cerulean" da barra lateral e os pôs dentro da
+barra de menus do topo (o Inventário e o Mapa ficam em **Mundo**). A Loja do Mark, o Ciclo, as Caçadas e os
+Times abriam esses botões pelo nome e passaram a dizer "Nao achei o inventário". Agora eles abrem o
+grupo do menu e clicam no item, com o jogo em qualquer língua.
+
+O jogo também passou a guardar o login só enquanto a janela está aberta: depois de o LMI reiniciar,
+entre de novo na conta, senão as ferramentas não têm onde agir.
+
 ## Por que não um auto-click
 
 Tudo o que está aqui foi medido na conta real em 09/10/2026, com o painel de captura aberto.

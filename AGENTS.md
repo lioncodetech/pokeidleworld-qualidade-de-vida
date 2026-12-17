@@ -223,6 +223,22 @@ uma decisão tem de ser dita: quem é o sujeito, em que estado ele está, que co
 fazer para sair do impasse. A escada ficou uma noite parada porque o líder estava no Lv 1 e o
 degrau mais baixo no Lv 5 — a regra estava certa e o silêncio é que não estava.
 
+**Um gatilho tem de existir em todos os lugares onde a automação pode ficar.** A escada só
+acordava quando o nível do líder mudava. Em 17/12/2026, na A1, o Eldinho (Pidgeot Lv 85) passou
+horas em Cerulean com a escada ligada, com licença e dizendo "falta ir para Ampharos" — e sem ir,
+porque na cidade não se ganha XP e nada mais a chamava. Pausar e retomar o levou na hora: a
+decisão estava certa, faltava a batida. Agora o observador olha nível, lugar e líder; a aba que
+volta a aparecer (o LMI esconde as janelas quando abre um diálogo) também chama; e cada castigo
+depois de uma falha marca um relógio para o fim dele (`castigar`). Degrau já cumprido continua a
+valer: acordar ao mudar de lugar não arrasta de volta quem saiu à mão.
+
+**O HUD mostra só o primeiro tipo.** A caixa de cada pokémon no HUD desenha um ícone só, o do
+`type1` (lido no código do jogo em 17/12/2026). A escada tirava os tipos dali, e o Pidgeot
+(Normal/Voador) virava Normal puro: Ampharos, Elétrico, passou por "dano neutro" e o Eldinho foi
+mandado para uma hunt que bate 2x nele. Os tipos agora são a união do HUD com `tipos-hunts.js`
+pelo nome (`tiposDe`). Uma espécie de dois tipos que não esteja na tabela continua com o perigo
+subestimado — `A confirmar` se aparecer alguma na equipe.
+
 **O valor inicial de uma configuração é parte da regra.** O primeiro degrau nascia no Lv 10 por
 simetria com os seguintes, e isso bastava para a ferramenta nascer sem efeito. Quando um padrão
 pode produzir um estado que não faz nada, ele não é um detalhe de conveniência.

@@ -14,7 +14,9 @@
 //
 // O GATILHO E' UM OBSERVADOR, NAO UM RELOGIO. Com a aba em segundo plano o `setInterval` cai
 // para uma volta por minuto — e o motor do jogo para de rodar de qualquer forma. O HUD, que e'
-// DOM, avisa quando muda; e' assim que a captura automatica tambem funciona.
+// DOM, avisa quando muda; e' assim que a captura automatica tambem funciona. Ele olha o nivel,
+// o lugar e o lider — so' o nivel deixava a escada parada na cidade, onde o nivel nao sobe —, a
+// aba que volta a aparecer, e um relogio so': o do fim do castigo depois de uma falha.
 //
 // E ELA NAO PEDE A VEZ. Quem viaja e' `PPX.cacadas.ir`, que pede a vez dele — e a fila so' e'
 // reentrante para o mesmo dono. Segurar a vez aqui deixaria a viagem a' espera de quem esta' a'
@@ -151,10 +153,27 @@ PPX.modulo(
         nivel: numero(el.querySelector('.phud-lv')?.textContent),
         ativo: el.classList?.contains?.('active') === true,
         espera: esperaDaCaixa(el),
-        tipos: [...el.querySelectorAll?.('img[alt]') || []]
-          .map((img) => String(img.alt || '').toUpperCase())
-          .filter((t) => TIPOS.has(t)),
+        tipos: tiposDe(
+          (el.querySelector('.phud-name')?.textContent || '').trim(),
+          [...el.querySelectorAll?.('img[alt]') || []].map((img) => String(img.alt || '').toUpperCase()),
+        ),
       }));
+
+    /**
+     * Os tipos de um pokemon da equipe: os que o HUD mostra e os da tabela pelo nome.
+     *
+     * O HUD so' desenha o icone do PRIMEIRO tipo (`type1`, medido no codigo do jogo em
+     * 17/12/2026). Lido so' dali, um Pidgeot e' Normal puro — e a escada mandou-o para Ampharos,
+     * Eletrico, que bate 2x no Voador que o HUD escondia. A tabela das hunts (`tipos-hunts.js`)
+     * tem os dois tipos de quase toda especie que se caça; quem nao estiver la' fica so' com o do
+     * HUD (`A confirmar`: um pokemon de dois tipos fora da tabela continua com o perigo subestimado).
+     */
+    function tiposDe(nome, doHud) {
+      const daTabela = globalThis.PPX_TIPOS_HUNTS?.[nome] || [];
+      return [...new Set([...doHud, ...daTabela].map((t) => String(t).toUpperCase()))].filter((t) =>
+        TIPOS.has(t),
+      );
+    }
 
     const TIPOS = new Set([
       'NORMAL', 'FIRE', 'WATER', 'ELECTRIC', 'GRASS', 'ICE', 'FIGHTING', 'POISON',
@@ -329,7 +348,29 @@ PPX.modulo(
 
     let correndo = false;
     let esperaAte = 0;
-    /** O ultimo nivel lido. So' se faz contas quando ele muda: o HUD bate a cada ponto de vida. */
+    /** Qual relogio de castigo vale. Um castigo novo invalida o anterior sem `clearTimeout`. */
+    let geracao = 0;
+
+    /**
+     * Poe a escada de espera por `ms` e marca um relogio para o fim dela.
+     *
+     * O castigo sozinho nao bastava: quem voltava a chamar `conferir` era so' o nivel do lider, e
+     * depois de uma viagem falhada o jogador fica onde ficou — na cidade o nivel nao sobe. Visto na
+     * A1 em 17/12/2026: o Eldinho passou horas em Cerulean com a escada a dizer "falta ir para
+     * Ampharos". O relogio e' um so' de cada vez e so' dispara uma batida; se ela falhar de novo,
+     * e' ela que marca o seguinte.
+     */
+    function castigar(ms) {
+      esperaAte = Date.now() + ms;
+      const minha = ++geracao;
+      setTimeout(() => {
+        if (minha === geracao) conferir();
+      }, ms + 1000);
+    }
+    /**
+     * O ultimo nivel, lugar e lider lidos. So' se faz contas quando um deles muda: o HUD bate a
+     * cada ponto de vida.
+     */
     let visto = null;
 
     /**
@@ -468,7 +509,7 @@ PPX.modulo(
         aviso(`Pool: montando o time "${nome}".`);
         const posto = await times.usar(nome, { aviso, voltar: false });
         if (!posto.ok) {
-          esperaAte = Date.now() + CASTIGO;
+          castigar(CASTIGO);
           aviso(`Não montei o time "${nome}": ${posto.erro}`);
           return 'falhou';
         }
@@ -551,7 +592,7 @@ PPX.modulo(
             aviso(diagnostico());
             return 'formados';
           }
-          esperaAte = Date.now() + CASTIGO;
+          castigar(CASTIGO);
           aviso(`Não consegui parar em "${cfg.destino}": ${msg}`);
           return 'falhou';
         } finally {
@@ -574,7 +615,7 @@ PPX.modulo(
       try {
         const falha = await trocarDeAluno(aluno, aviso);
         if (falha) {
-          esperaAte = Date.now() + falha.espere;
+          castigar(falha.espere);
           aviso(falha.diga);
           return 'sem trocar';
         }
@@ -689,7 +730,7 @@ PPX.modulo(
         // Nao marcar o degrau como feito e' de proposito: a tentativa volta a valer. O castigo
         // existe para isso nao virar um martelo — uma equipe desmaiada nao se cura sozinha, e
         // tentar de dois em dois segundos nao ajudaria ninguem.
-        esperaAte = Date.now() + CASTIGO;
+        castigar(CASTIGO);
         aviso(`Degrau ${degrau.nivel} nao deu: ${msg}`);
         return 'falhou';
       } finally {
@@ -705,9 +746,17 @@ PPX.modulo(
      * ele mudou de facto.
      */
     function vigiar() {
+      // A aba que volta a aparecer tambem acorda: escondida, a batida nao faz nada (o motor do
+      // jogo para), e o LMI esconde as janelas sempre que abre um dialogo por cima delas.
+      document.addEventListener?.('visibilitychange', () => {
+        if (document.visibilityState === 'visible') conferir();
+      });
       if (typeof MutationObserver === 'undefined' || !document.body) return null;
       const olho = new MutationObserver(() => {
-        const n = nivelLider();
+        // Nivel, lugar e lider: qualquer um que mude e' motivo para olhar. So' o nivel nao
+        // bastava — cair na cidade (o jogo tira da caçada, uma viagem a meio, a Joy) deixa o
+        // nivel parado, e a escada ficava a' espera dele para sempre.
+        const n = `${nivelLider()}|${local()}|${nomeLider()}`;
         if (n === visto) return;
         visto = n;
         conferir();

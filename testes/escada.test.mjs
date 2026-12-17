@@ -139,6 +139,9 @@ function montar({
   timeAtivo = '',
   timesConcluidos = [],
   timesGuardados = null,
+  // Os gatilhos de verdade: um MutationObserver de mentira, que o teste dispara quando o HUD muda,
+  // e os relogios longos guardados em vez de corridos — e' o teste que diz quando o tempo passou.
+  gatilhos = false,
 } = {}) {
   let local = onde;
   let escondida = oculto;
@@ -239,6 +242,19 @@ function montar({
     };
   globalThis.PPX = PPX;
 
+  // O observador que a ferramenta monta e os relogios que ela pede. So' com `gatilhos`.
+  const olhos = [];
+  const relogios = [];
+  const ouvintesDoc = {};
+  class Observador {
+    constructor(fn) {
+      this.fn = fn;
+      olhos.push(this);
+    }
+    observe() {}
+    disconnect() {}
+  }
+
   const doc = {
     get visibilityState() {
       return escondida ? 'hidden' : 'visible';
@@ -251,7 +267,9 @@ function montar({
       return null;
     },
     querySelectorAll: (sel) => (sel === '.phud-mon' && !semHud ? caixas() : []),
-    addEventListener: () => {},
+    addEventListener: (tipo, fn) => {
+      (ouvintesDoc[tipo] = ouvintesDoc[tipo] || []).push(fn);
+    },
     createElement: () => noDom(),
     head: noDom(),
     documentElement: noDom(),
@@ -280,12 +298,20 @@ function montar({
         guardado[k] = v;
       },
     },
-    (fn, ms) => globalThis.setTimeout(fn, Math.min(ms, 1)),
+    (fn, ms) => {
+      // Esperas curtas (a troca no HUD, a pausa entre cliques) correm ja'; as longas — o castigo
+      // depois de uma falha — ficam guardadas para o teste correr quando quiser.
+      if (gatilhos && ms >= 10000) {
+        relogios.push({ fn, ms });
+        return relogios.length;
+      }
+      return globalThis.setTimeout(fn, Math.min(ms, 1));
+    },
     () => {},
     () => {},
     1000,
     800,
-    undefined,
+    gatilhos ? Observador : undefined,
     mod,
   );
 
@@ -320,6 +346,27 @@ function montar({
       semHud = false;
     },
     resumo: () => doc.body.querySelector('.esx-resumo'),
+    /** O DOM mudou: o que o MutationObserver de verdade faz a cada ponto de vida no HUD. */
+    mexerNoDom: () => {
+      for (const o of olhos) o.fn([]);
+    },
+    relogios,
+    /** Corre os relogios longos pedidos ate' agora, como se o tempo deles tivesse passado. */
+    passarOTempo: (ms) => {
+      const agora = Date.now;
+      const ate = agora() + ms;
+      Date.now = () => ate;
+      try {
+        for (const r of relogios.splice(0)) r.fn();
+      } finally {
+        Date.now = agora;
+      }
+    },
+    /** A aba volta a ficar visivel, e o documento avisa. */
+    mostrarAba: () => {
+      escondida = false;
+      for (const fn of ouvintesDoc.visibilitychange || []) fn({});
+    },
     // O jogador a mexer-se por conta propria, sem passar pela escada.
     irPara: (nome) => {
       local = nome;
@@ -413,6 +460,51 @@ test('modo automatico recusa hunt onde o ataque fica em desvantagem', async () =
 
   assert.deepEqual(p.viagens, []);
   assert.equal(p.api.cfg.aplicado, 30, 'nao volta a tentar no mesmo marco');
+});
+
+// Visto na A1 em 17/12/2026: a escada mandou o Eldinho (Pidgeot, Normal/Voador) para Ampharos,
+// que e' Eletrico e bate 2x em Voador, e chamou-lhe "dano neutro". O HUD do jogo so' desenha o
+// icone do PRIMEIRO tipo (`type1`): lido so' dali, o Pidgeot era Normal puro.
+test('o segundo tipo que o HUD nao mostra tambem conta no perigo', async () => {
+  const antes = globalThis.PPX_TIPOS_HUNTS;
+  globalThis.PPX_TIPOS_HUNTS = { Pidgeot: ['NORMAL', 'FLYING'] };
+  try {
+    const p = montar({
+      equipe: [{ nome: 'Pidgeot', nivel: 85 }],
+      onde: 'Cerulean',
+      automatico: true,
+      degraus: [{ nivel: 85, nivelHunt: 80, cacada: '' }],
+      tipos: { Pidgeot: ['NORMAL'] }, // so' o icone do type1, como o HUD desenha
+      catalogo: [
+        { nome: 'Ampharos', nivel: 80, tipos: ['ELECTRIC'], trancada: false },
+        { nome: 'Snorlax', nivel: 80, tipos: ['NORMAL'], trancada: false },
+      ],
+    });
+    await p.pronto();
+    assert.deepEqual(p.viagens, ['Snorlax'], 'Ampharos bate 2x no Voador');
+  } finally {
+    globalThis.PPX_TIPOS_HUNTS = antes;
+  }
+});
+
+test('so com hunts que batem forte no segundo tipo, nao vai a nenhuma', async () => {
+  const antes = globalThis.PPX_TIPOS_HUNTS;
+  globalThis.PPX_TIPOS_HUNTS = { Pidgeot: ['NORMAL', 'FLYING'] };
+  try {
+    const p = montar({
+      equipe: [{ nome: 'Pidgeot', nivel: 85 }],
+      onde: 'Cerulean',
+      automatico: true,
+      degraus: [{ nivel: 85, nivelHunt: 80, cacada: '' }],
+      tipos: { Pidgeot: ['NORMAL'] },
+      catalogo: [{ nome: 'Ampharos', nivel: 80, tipos: ['ELECTRIC'], trancada: false }],
+    });
+    await p.pronto();
+    assert.deepEqual(p.viagens, []);
+    assert.match(p.api.diagnostico(), /vantagem contra ele/);
+  } finally {
+    globalThis.PPX_TIPOS_HUNTS = antes;
+  }
 });
 
 test('hunt perigosa fica para tras e so tenta de novo no proximo marco', async () => {
@@ -1337,4 +1429,73 @@ test('iniciar refaz o degrau, em vez de confiar no que ficou', async () => {
   await p.pronto();
 
   assert.deepEqual(p.viagens, ['Persian'], 'iniciar reavalia o degrau do nivel de agora');
+});
+
+// --------------------------------------------------------------- o que a acorda
+//
+// Visto na A1 em 17/12/2026: o Eldinho (Pidgeot Lv 85) ficou horas em Cerulean com a escada
+// ligada, com licenca, a dizer "falta ir para Ampharos" — e sem ir. O gatilho era so' o nivel do
+// lider, e na cidade o nivel nao sobe. Pausar e retomar levou-o na hora. Estes tres testes sao os
+// tres jeitos de a escada ficar a' espera de um nivel que nunca chega.
+
+test('cair na cidade acorda a escada, mesmo sem o nivel mudar', async () => {
+  // A primeira leitura do HUD acontece com a aba escondida e, com razao, nao faz nada. Depois o
+  // jogo poe o jogador em Cerulean: o nivel continua 50, mas o lugar mudou.
+  const p = montar({ degraus: ESCADA, lider: 50, onde: 'Meowth', aplicado: null, gatilhos: true, oculto: true });
+  await p.pronto();
+  p.mexerNoDom();
+  await p.pronto();
+  assert.deepEqual(p.viagens, []);
+  p.verAba(true);
+  p.irPara('Cerulean');
+  p.mexerNoDom();
+  await p.pronto();
+  assert.deepEqual(p.viagens, ['Persian']);
+});
+
+test('o mesmo lugar e o mesmo nivel nao disparam de novo', async () => {
+  // O HUD bate a cada ponto de vida. Olhar tambem o lugar nao pode virar um martelo.
+  const p = montar({ degraus: ESCADA, lider: 50, onde: 'Persian', aplicado: null, gatilhos: true });
+  await p.pronto();
+  p.mexerNoDom();
+  await p.pronto();
+  const antes = p.viagens.length;
+  for (let i = 0; i < 5; i++) p.mexerNoDom();
+  await p.pronto();
+  assert.equal(p.viagens.length, antes);
+});
+
+test('mudar de lugar depois de cumprir o degrau nao arrasta de volta', async () => {
+  // Sair a' mao continua a ser direito do dono: a escada acorda, ve' o degrau cumprido e fica.
+  const p = montar({ degraus: ESCADA, lider: 50, onde: 'Persian', aplicado: 50, gatilhos: true });
+  await p.pronto();
+  p.mexerNoDom();
+  await p.pronto();
+  p.irPara('Mercado');
+  p.mexerNoDom();
+  await p.pronto();
+  assert.deepEqual(p.viagens, []);
+});
+
+test('depois do castigo, tenta de novo sozinha', async () => {
+  // Uma viagem que falha poe a escada de castigo por dois minutos. Na cidade nada mais mexe no
+  // nivel: sem um relogio para o fim do castigo, ela nunca mais tentava.
+  const p = montar({ degraus: ESCADA, lider: 50, onde: 'Cerulean', chega: null, gatilhos: true });
+  await p.pronto();
+  assert.deepEqual(p.viagens, ['Persian']);
+  assert.equal(p.relogios.length, 1, 'pediu um relogio para o fim do castigo');
+  p.passarOTempo(130000);
+  await p.pronto();
+  assert.deepEqual(p.viagens, ['Persian', 'Persian']);
+});
+
+test('a aba que volta a aparecer acorda a escada', async () => {
+  // Com a aba escondida — o LMI esconde as janelas quando abre um dialogo — a escada nao age, e
+  // com razao. Mas tem de agir quando ela volta, e nao so' no proximo nivel.
+  const p = montar({ degraus: ESCADA, lider: 50, onde: 'Cerulean', oculto: true, gatilhos: true });
+  await p.pronto();
+  assert.deepEqual(p.viagens, []);
+  p.mostrarAba();
+  await p.pronto();
+  assert.deepEqual(p.viagens, ['Persian']);
 });

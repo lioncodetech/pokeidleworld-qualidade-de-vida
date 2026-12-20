@@ -358,10 +358,14 @@ PPX.modulo(
           nota(`Proteção dos itens falhou: ${protecao.erro} Nada foi vendido.`);
           return;
         }
+        const pessoais = protecao.pessoais || [];
         nota(
-          protecao.movidos.length
+          (protecao.movidos.length
             ? `Protegidos no Depósito da Família: ${protecao.movidos.join(', ')}.`
-            : 'Nenhum item protegido estava na bolsa.',
+            : pessoais.length
+              ? 'Nada foi para o Depósito da Família.'
+              : 'Nenhum item protegido estava na bolsa.') +
+            (pessoais.length ? ` Pessoais, ficam na bolsa sem venda: ${pessoais.join(', ')}.` : ''),
         );
         await fecharJanela();
 

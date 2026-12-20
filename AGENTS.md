@@ -501,6 +501,12 @@ verdade, senao toda a frase "sobrevive ao F5" e' indemonstravel.
 venda saiu a pedido. A resposta certa nao e' discutir: e' tirar, dizer numa linha qual rede
 deixou de existir, e apontar as que ficaram.
 
+**Afrouxar uma trava so' com a prova do jogo, e da' hora.** A Bronze Dimensional Key virou item
+pessoal (20/12/2026) e a protecao do deposito parava o ciclo todo dia: duas contas sem Pokebolas.
+O conserto nao foi "item que nao sai, segue": foi aceitar so' quando a frase de recusa do jogo
+aparece **depois deste clique** (conta-se antes e depois). Seta que falhou por outro motivo, ou
+aviso velho na tela, continuam a parar a venda.
+
 ## O resto
 
 - Reproduza antes de consertar. Uma banca construída sobre a suposição só confirma a suposição.

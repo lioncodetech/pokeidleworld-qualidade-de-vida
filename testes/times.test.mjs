@@ -54,6 +54,10 @@ function deposito({
   // A cota diaria de trocas com a Familia, como o jogo a mostra em `.fam-quota`. `null` e' a
   // tela que nao traz esse cabecalho — e' o padrao porque e' o que os testes antigos mediram.
   cota = null,
+  // Itens que o jogo recusa guardar por serem pessoais. A seta nao os move e, se `avisaPessoal`,
+  // a pagina ganha a frase vermelha que o jogo mostrou em 20/12/2026.
+  pessoais = [],
+  avisaPessoal = true,
   // Chamado sempre que alguem vem do Box para a equipe: e' por aqui que o teste faz chegar um
   // pokemon caido, que e' o caso que a cura so'-antes nao cobriria.
   aoTrazer = () => {},
@@ -65,6 +69,7 @@ function deposito({
     box: [...box],
     itens: [...itens],
     familiaItens: [...familiaItens],
+    avisos: '',
   };
   let menor = est.equipe.length;
   const CHEIA = 6;
@@ -152,6 +157,11 @@ function deposito({
         width: 36,
       }),
       click() {
+        if (onde === 'bolsa' && pessoais.includes(nome)) {
+          if (avisaPessoal)
+            est.avisos += ' Este item é pessoal e não pode ser depositado no baú da família.';
+          return;
+        }
         const de = onde === 'bolsa' ? est.itens : est.familiaItens;
         const para = onde === 'bolsa' ? est.familiaItens : est.itens;
         const i = de.indexOf(item);
@@ -500,7 +510,7 @@ function montar({
     get visibilityState() {
       return escondida ? 'hidden' : 'visible';
     },
-    body: noDom(),
+    body: Object.defineProperty(noDom(), 'textContent', { get: () => depo.est.avisos || '' }),
     // O `body` existe so' porque o olheiro precisa de algo para observar; o painel so' se monta
     // quando alguem o mostra, e aqui ninguem mostra.
   };
@@ -720,6 +730,54 @@ test('guarda no deposito da familia somente os itens protegidos', async () => {
   assert.deepEqual(r.movidos, protegidos.map((x) => x.nome));
   assert.deepEqual(p.dep.est.itens, comuns, 'itens comuns continuaram na bolsa');
   assert.deepEqual(p.dep.est.familiaItens, protegidos, 'todos os protegidos foram para a família');
+});
+
+// --- item pessoal, medido no jogo em 20/12/2026 -------------------------------------------------
+
+test('item pessoal que o jogo recusa fica na bolsa e os outros protegidos seguem', async () => {
+  // EldOliv e Eldzor: a Bronze Dimensional Key virou pessoal, o jogo recusa e o ciclo parava
+  // inteiro antes da venda — sem venda nao havia compra, e as contas ficaram sem Pokebolas.
+  const chave = { nome: 'Bronze Dimensional Key', qtd: 1 };
+  const token = { nome: 'Devoted Token', qtd: 532 };
+  const comum = { nome: 'Bone', qtd: 18 };
+  const p = montar({
+    dep: { equipe: SEIS, box: BOX, itens: [chave, token, comum], pessoais: [chave.nome] },
+  });
+  const avisos = [];
+
+  const r = await p.api.protegerItensAqui((txt) => avisos.push(txt));
+
+  assert.equal(r.ok, true, r.erro);
+  assert.deepEqual(r.movidos, ['Devoted Token']);
+  assert.deepEqual(r.pessoais, ['Bronze Dimensional Key']);
+  assert.deepEqual(p.dep.est.itens, [chave, comum], 'a chave pessoal ficou na bolsa');
+  assert.deepEqual(p.dep.est.familiaItens, [token]);
+  assert.ok(avisos.some((a) => /Bronze Dimensional Key é pessoal/.test(a)));
+});
+
+test('sem a recusa do jogo, item que nao saiu continua parando a venda', async () => {
+  const chave = { nome: 'Bronze Dimensional Key', qtd: 1 };
+  const p = montar({
+    dep: { equipe: SEIS, box: BOX, itens: [chave], pessoais: [chave.nome], avisaPessoal: false },
+  });
+
+  const r = await p.api.protegerItensAqui(() => {});
+
+  assert.equal(r.ok, false);
+  assert.match(r.erro, /Bronze Dimensional Key continuou na bolsa/);
+});
+
+test('aviso de pessoal que ja estava na tela nao vale para o clique seguinte', async () => {
+  const chave = { nome: 'Bronze Dimensional Key', qtd: 1 };
+  const p = montar({
+    dep: { equipe: SEIS, box: BOX, itens: [chave], pessoais: [chave.nome], avisaPessoal: false },
+  });
+  p.dep.est.avisos = 'Este item é pessoal e não pode ser depositado no baú da família.';
+
+  const r = await p.api.protegerItensAqui(() => {});
+
+  assert.equal(r.ok, false, 'o aviso antigo nao prova nada sobre este clique');
+  assert.match(r.erro, /continuou na bolsa/);
 });
 
 // --- o acento e a cota diaria, medidos no jogo em 28/10/2026 ------------------------------------

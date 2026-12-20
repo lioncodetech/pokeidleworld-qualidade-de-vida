@@ -325,6 +325,20 @@ PPX.modulo(
     };
 
     /**
+     * Quantas vezes a pagina mostra a recusa do jogo para item pessoal.
+     *
+     * Medido no Deposito da Familia em 20/12/2026, em duas contas: a Bronze Dimensional Key passou
+     * a ser item pessoal, a seta nao a move e o jogo escreve em vermelho "Este item é pessoal e
+     * não pode ser depositado no baú…" (o fim da frase nao se leu inteiro). O texto vem do servidor (nao esta' no pacote
+     * do jogo), entao procura-se na pagina inteira e compara-se a contagem de antes e de depois do
+     * clique — um aviso que ja' estava na tela nao prova nada sobre este clique. So' o portugues
+     * foi medido; noutra lingua a recusa nao e' reconhecida e o ciclo para como antes.
+     */
+    const RECUSA_PESSOAL = /item\s+[ée]\s+pessoal\s+e\s+n[ãa]o\s+pode\s+ser\s+depositado/gi;
+    const recusasDePessoal = () =>
+      (String(document.body?.textContent || '').match(RECUSA_PESSOAL) || []).length;
+
+    /**
      * Guarda no Depósito da Família apenas a lista fechada de itens protegidos.
      *
      * Esta porta nao pede a vez: o Ciclo ja' segura a fila inteira. Se um movimento nao se
@@ -362,9 +376,15 @@ PPX.modulo(
             `${protegidosNaBolsa} item(ns) protegido(s) na bolsa. Parei antes da venda.`,
         };
 
+      // Itens que o jogo recusou por serem pessoais. Ficam na bolsa e o laco passa ao proximo:
+      // sem esta lista ele acharia o mesmo item outra vez e tentaria para sempre.
+      const pessoais = new Set();
+      const ficaramNaBolsa = [];
       while (true) {
         if (cancelado()) return { ok: false, movidos, erro: 'Ciclo interrompido.' };
-        const linha = linhasDaBolsa().find((l) => protegido(nomeDoItem(l)));
+        const linha = linhasDaBolsa().find(
+          (l) => protegido(nomeDoItem(l)) && !pessoais.has(nomeDoItem(l).toLowerCase()),
+        );
         if (!linha) break;
         if (movimentosRestantes() === 0)
           return {
@@ -378,14 +398,25 @@ PPX.modulo(
         if (!seta || seta.disabled)
           return { ok: false, movidos, erro: `Nao consegui guardar ${nome}: seta indisponível.` };
         aviso(`Protegendo ${nome} no Depósito da Família…`);
+        const recusasAntes = recusasDePessoal();
         seta.click();
         await esperar(700);
         const depois = linhasDaBolsa().find((l) => nomeDoItem(l).toLowerCase() === nome.toLowerCase());
-        if (depois && quantidadeDaLinha(depois) >= antes)
+        if (depois && quantidadeDaLinha(depois) >= antes) {
+          // So' vale se o aviso apareceu AGORA, depois deste clique. Um aviso antigo na tela, ou
+          // nenhum aviso, continua parando a venda como antes: a seta pode ter falhado por outro
+          // motivo, e a recusa do jogo e' a unica prova de que o item nao vai sair dali.
+          if (recusasDePessoal() > recusasAntes) {
+            pessoais.add(nome.toLowerCase());
+            ficaramNaBolsa.push(nome);
+            aviso(`${nome} é pessoal: o jogo não deixa guardar. Fica na bolsa; a loja nunca o vende.`);
+            continue;
+          }
           return { ok: false, movidos, erro: `${nome} continuou na bolsa; parei antes da venda.` };
+        }
         movidos.push(nome);
       }
-      return { ok: true, movidos, erro: '' };
+      return { ok: true, movidos, pessoais: ficaramNaBolsa, erro: '' };
     }
 
     /** As fichas da equipe de agora, na ordem em que estao. */

@@ -369,6 +369,15 @@ número, trata como desconhecido e não compra.
 continuar na bolsa depois do clique, o ciclo para antes de abrir a venda. A auditoria da loja ainda
 desmarca esses mesmos itens uma segunda vez como trava independente.
 
+**Item pessoal fica na bolsa (1.8.9).** Em 20/12/2026 a `Bronze Dimensional Key` passou a ser
+item pessoal: a seta não a move e o jogo escreve em vermelho "Este item é pessoal e não pode ser
+depositado no baú…". Antes disso o ciclo parava inteiro ali, sem vender — e, sem vender, também
+sem comprar: duas contas ficaram sem Pokébolas. Agora, **só quando essa recusa aparece na página
+logo depois do clique**, o item fica na bolsa, os outros protegidos seguem para o depósito e o
+ciclo continua; a nota diz "Pessoais, ficam na bolsa sem venda: …". A loja continua a nunca vender
+os itens da lista, e a auditoria dela continua a desmarcá-los. Sem a recusa — ou com um aviso que
+já estava na tela antes do clique — o ciclo para como antes. Só a frase em português foi medida.
+
 Itens com quantidade 1 podem aparecer sem número e sem a classe normal de linha — é o caso real
 do `Bronze Boss Token`. A proteção procura os nomes na janela inteira de **Família: Itens** e
 reconhece como mochila somente o slot cujo ancestral contém uma seta para a direita. Assim ela
